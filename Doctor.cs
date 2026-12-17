@@ -25,7 +25,7 @@ class Doctor : Form {
     static bool Admin(){return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);}
     static string Flat(string s){return Regex.Replace(s??"", @"[\r\n\t]+"," ");}
     Doctor(){
-        Text="Driver Doctor   /   0.2 preview"; Width=1140;Height=700; MinimumSize=new Size(780,520);
+        Text="Driver Doctor   /   0.3 preview"; Width=1140;Height=700; MinimumSize=new Size(780,520);
         Font=new Font("Segoe UI",10); BackColor=Color.FromArgb(237,243,248);
         var title=new Label {Dock=DockStyle.Top,Height=64,Text="   DRIVER DOCTOR     /     Windows   +   Windows Update",Font=new Font("Segoe UI",15,FontStyle.Bold),ForeColor=Color.White,BackColor=Color.FromArgb(16,43,64),TextAlign=ContentAlignment.MiddleLeft};
         tabs.TabPages.Add("");foreach(var g in new[]{devices,updates}){tabs.TabPages.Add("");tabs.TabPages[tabs.TabCount-1].Controls.Add(g);}
@@ -98,17 +98,18 @@ class Doctor : Form {
             && !String.IsNullOrWhiteSpace(id) && !Regex.IsMatch(name+" "+id,@"firmware|bios|uefi|прошив|микропрограм|\b(EC|VMD|RAID|RST|SCSI|NVMe|FW)\b",RegexOptions.IgnoreCase);
     }
     static string Key(dynamic u){return u.Identity.UpdateID+":"+u.Identity.RevisionNumber;}
-    class Device {public string Name,Version,Provider;}
-    class Offer {public string Key,Name,Old,Next,Date,Title,Reason,Id,Class;}
+    class Device {public string Name,Version,Provider,Class;}
+    class Offer {public bool Interactive;public string Key,Name,Old,Next,Date,Title,Reason,Id,Class;}
     static Dictionary<string,List<Device>> Local(){
         var map=new Dictionary<string,List<Device>>(StringComparer.OrdinalIgnoreCase);
         var byDevice=new Dictionary<string,Device>(StringComparer.OrdinalIgnoreCase);
         using(var q=new ManagementObjectSearcher("SELECT DeviceID,DriverVersion,DriverProviderName,DeviceName FROM Win32_PnPSignedDriver"))
             foreach(ManagementObject x in q.Get())using(x)
                 byDevice[""+x["DeviceID"]]=new Device{Name=""+x["DeviceName"],Version=""+x["DriverVersion"],Provider=""+x["DriverProviderName"]};
-        using(var q=new ManagementObjectSearcher("SELECT DeviceID,HardwareID FROM Win32_PnPEntity WHERE Present=True"))
+        using(var q=new ManagementObjectSearcher("SELECT DeviceID,HardwareID,PNPClass FROM Win32_PnPEntity WHERE Present=True"))
             foreach(ManagementObject x in q.Get())using(x){
                 Device dev;if(!byDevice.TryGetValue(""+x["DeviceID"],out dev))continue;
+                dev.Class=""+x["PNPClass"];
                 foreach(string id in (x["HardwareID"] as string[]??new string[0]).Distinct(StringComparer.OrdinalIgnoreCase)){
                     if(!map.ContainsKey(id))map[id]=new List<Device>();
                     map[id].Add(dev);
@@ -121,15 +122,17 @@ class Doctor : Form {
         a.Next=Regex.Match(a.Title,@"(?:^|\s)(\d+(?:\.\d+){1,3})\s*$").Groups[1].Value;
         List<Device> matches;
         Version current,next;
-        if(!Allowed(a.Class,a.Title,a.Id))a.Reason=T("Защищённый или неизвестный класс / ID","Protected or unknown class / ID");
+        if(Regex.IsMatch(a.Class+" "+a.Id,@"Firmware|UEFI|BIOS",RegexOptions.IgnoreCase))a.Reason=T("Прошивка заблокирована","Firmware blocked");
         else if(!map.TryGetValue(a.Id,out matches) || matches.Count!=1)a.Reason=T("Нет однозначного Hardware ID","No unique hardware match");
         else {
             Device dev=matches[0];a.Name=dev.Name;a.Old=dev.Version;
-            if(!Version.TryParse(a.Old,out current)||!Version.TryParse(a.Next,out next))a.Reason=T("Нет сравнимой версии","Missing version");
+            a.Class+=" / "+dev.Class;
+            if(!Allowed(dev.Class,a.Title,a.Id))a.Reason=T("Защищённый или неизвестный класс PnP","Protected or unknown PnP class");
+            else if(!Version.TryParse(a.Old,out current)||!Version.TryParse(a.Next,out next))a.Reason=T("Нет сравнимой версии","Missing version");
             else if(String.IsNullOrWhiteSpace(dev.Provider)||!String.Equals(dev.Provider.Trim(),(""+u.DriverProvider).Trim(),StringComparison.OrdinalIgnoreCase))a.Reason=T("Другой поставщик","Provider mismatch");
             else if(next<=current)a.Reason=T("Та же версия или старее","Same or older version");
             else if(u.BundledUpdates!=null && u.BundledUpdates.Count>0)a.Reason=T("Составной пакет","Bundle");
-            else if(u.InstallationBehavior.CanRequestUserInput)a.Reason=T("Нужен мастер установки","Interactive setup");
+            else a.Interactive=u.InstallationBehavior.CanRequestUserInput;
         }
         return a;
     }
@@ -141,12 +144,13 @@ class Doctor : Form {
             int count=0;
             Invoke((Action)delegate{
                 foreach(var a in found){
-                    updates.Items.Add(new ListViewItem(new[]{a.Reason??"OK",a.Title,a.Date,a.Class,a.Id}));
+                    updates.Items.Add(new ListViewItem(new[]{a.Reason??(a.Interactive?T("Нужен мастер установки","Interactive setup"):"OK"),a.Title,a.Date,a.Class,a.Id}));
                     if(a.Reason!=null)continue;
-                    int n=offers.Rows.Add(T("Обновить","Update"),String.IsNullOrEmpty(a.Name)?a.Title:a.Name,a.Old,a.Next,a.Date,"Windows Update");
+                    int n=offers.Rows.Add(T("Обновить","Update"),String.IsNullOrEmpty(a.Name)?a.Title:a.Name,a.Old,a.Next,a.Date,a.Interactive?T("Windows Update · мастер","Windows Update · interactive"):"Windows Update");
                     offers.Rows[n].Tag=a;count++;
                 }
             });
+            if(count==0 && found.Count>0)Invoke((Action)delegate{tabs.SelectedIndex=2;});
             return T("Доступно: ","Available: ")+count+" / "+found.Count+T(". Причины пропуска — «Проверка предложений».",". See Offer details for skipped packages.");
         });
     }
@@ -167,9 +171,9 @@ class Doctor : Form {
     void Export(){string path=Folder();if(path!=null)Work("PnPUtil…",delegate{Backup(path);return path;});}
     void InstallRow(DataGridViewRow row){
         Offer chosen=(Offer)row.Tag;
-        bool automatic=auto.Checked;
+        bool automatic=auto.Checked && !chosen.Interactive;
         string path=Folder();if(path==null)return;
-        if(MessageBox.Show(this,chosen.Title+"\n"+chosen.Old+" → "+chosen.Next+"\n"+(automatic?T("Сохранить драйверы, скачать и установить?","Back up, download and install?"):T("Сохранить драйверы и скачать? Перед установкой спросим ещё раз.","Back up and download? Installation requires another confirmation.")),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(MessageBox.Show(this,chosen.Title+"\n"+(chosen.Interactive?T("Возможен запрос мастера. Автоустановка отключена.\n","Setup may request input. Automatic install disabled.\n"):"")+chosen.Old+" → "+chosen.Next+"\n"+(automatic?T("Сохранить драйверы, скачать и установить?","Back up, download and install?"):T("Сохранить драйверы и скачать? Перед установкой спросим ещё раз.","Back up and download? Installation requires another confirmation.")),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         offers.Rows.Clear();updates.Items.Clear();
         Work(T("Проверка, экспорт и установка…","Checking, exporting and installing…"),delegate{
             dynamic session=Session(), list=Search(session);
@@ -177,7 +181,7 @@ class Doctor : Form {
                 dynamic u=list.Item(i);
                 if(Key(u)!=chosen.Key)continue;
                 Offer fresh=Check(u,Local());
-                if(fresh.Reason!=null || fresh.Old!=chosen.Old || fresh.Id!=chosen.Id || fresh.Title!=chosen.Title)continue;
+                if(fresh.Interactive!=chosen.Interactive || fresh.Reason!=null || fresh.Old!=chosen.Old || fresh.Id!=chosen.Id || fresh.Title!=chosen.Title)continue;
                 if(!u.EulaAccepted){
                     bool yes=(bool)Invoke((Func<string,bool>)(license=>MessageBox.Show(this,license,T("Принять лицензию?","Accept license?"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes),(string)u.EulaText);
                     if(!yes)return T("Отменено","Canceled");u.AcceptEula();
@@ -202,7 +206,7 @@ class Doctor : Form {
         using(var dlg=new SaveFileDialog{Filter="Text (*.txt)|*.txt",FileName="DriverDoctor.txt"}){
             if(dlg.ShowDialog()!=DialogResult.OK)return;
             using(var file=new StreamWriter(dlg.FileName,false,new UTF8Encoding(true))){
-                file.WriteLine("Driver Doctor 0.2  "+DateTime.Now.ToString("s"));
+                file.WriteLine("Driver Doctor 0.3  "+DateTime.Now.ToString("s"));
                 foreach(var v in new[]{devices,updates}){
                     file.WriteLine(String.Join("\t",v.Columns.Cast<ColumnHeader>().Select(c=>c.Text)));
                     foreach(ListViewItem row in v.Items)file.WriteLine(String.Join("\t",row.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(c=>Flat(c.Text))));
@@ -223,9 +227,11 @@ class Doctor : Form {
         Application.EnableVisualStyles();
         if(args.Contains("--ui-test")){
             using(var app=new Doctor()){
-                var map=new Dictionary<string,List<Device>>{{"PCI",new List<Device>{new Device{Name="demo",Version="1.0.0.1",Provider="demo"}}}};
-                var u=new {Identity=new {UpdateID="x",RevisionNumber=1},DriverClass="Net",Title="Demo - 1.0.0.2",DriverProvider="demo",DriverHardwareID="PCI",DriverVerDate=DateTime.Today,BundledUpdates=new {Count=0},InstallationBehavior=new {CanRequestUserInput=false}};
+                var map=new Dictionary<string,List<Device>>{{"PCI",new List<Device>{new Device{Name="demo",Version="1.0.0.1",Provider="demo",Class="HIDClass"}}}};
+                var u=new {Identity=new {UpdateID="x",RevisionNumber=1},DriverClass="OtherHardware",Title="Demo - 1.0.0.2",DriverProvider="demo",DriverHardwareID="PCI",DriverVerDate=DateTime.Today,BundledUpdates=new {Count=0},InstallationBehavior=new {CanRequestUserInput=false}};
                 if(app.Check(u,map).Reason!=null)return 2;
+                map["PCI"][0].Class="System";if(app.Check(u,map).Reason==null)return 5;
+                map["PCI"][0].Class="MEDIA";
                 map["PCI"][0].Version="1.0.0.2";if(app.Check(u,map).Reason==null)return 3;
                 map["PCI"][0].Version="2.0.0.0";if(app.Check(u,map).Reason==null)return 4;
                 app.ru=false;app.Labels();app.ru=true;app.Labels();
