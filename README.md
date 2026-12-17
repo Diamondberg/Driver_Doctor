@@ -1,4 +1,4 @@
-# Driver Doctor · 0.1 preview
+# Driver Doctor · 0.2 preview
 
 [Скачать EXE / Download EXE](https://github.com/Diamondberg/Driver_Doctor/raw/refs/heads/main/DriverDoctor.exe) · [English](#english)
 
@@ -13,15 +13,15 @@
 
 ## Перед установкой
 
-Сохраните важные данные. Для экспорта и установки перезапустите приложение от имени администратора. Повторите поиск, выберите одну строку OK и нажмите **Установить выбранное**. Укажите папку на диске со свободным местом и проверьте текст подтверждения. Программа повторно проверяет идентификатор и ревизию пакета, экспортирует сторонние драйверы через PnPUtil в новую подпапку и только затем запрашивает загрузку и установку. При ошибке экспорта установка прекращается. Экспорт не заменяет образ системы и не гарантирует откат. Автоматической перезагрузки нет.
+Сохраните важные данные. Для экспорта и установки перезапустите приложение от имени администратора. Повторите поиск и нажмите **Обновить** в строке устройства. С флажком автоматической установки выбранный пакет установится после загрузки, без флажка появится ещё один запрос. Поиск сам ничего не устанавливает. После установки повторите поиск. Укажите папку на диске со свободным местом и проверьте текст подтверждения. Программа повторно проверяет идентификатор и ревизию пакета, экспортирует сторонние драйверы через PnPUtil в новую подпапку и только затем запрашивает загрузку и установку. При ошибке экспорта установка прекращается. Экспорт не заменяет образ системы и не гарантирует откат. Автоматической перезагрузки нет.
 
-Строки «Только отчёт» заблокированы. Список разрешённых классов ограничен, прошивки и контроллеры хранения исключаются по метаданным. Фильтр зависит от качества описания пакета. В этой версии проверены фильтр и создание интерфейса. Поиск на реальном оборудовании, экспорт и установка требуют проверки. Сначала используйте режим диагностики.
+На вкладке «Доступные обновления» показаны только кандидаты с единственным совпадением Hardware ID, одинаковым поставщиком и более высокой версией из конца заголовка Windows Update. Источник не всегда указывает версию. Причины пропуска смотрите на вкладке «Проверка предложений». Список разрешённых классов ограничен, прошивки и контроллеры хранения исключаются по метаданным. Фильтр зависит от качества описания пакета. В этой версии проверены фильтр и создание интерфейса. Поиск на реальном оборудовании, экспорт и установка требуют проверки. Сначала используйте режим диагностики.
 
 ## English
 
 Portable, unsigned Windows 11 x64 preview targeting .NET Framework 4.8. Click **English**, then **Inventory**, **Check updates** and **Report**. The text report includes device names and hardware IDs. Review it before sharing. Offers come from the configured Windows Update service. Vendor links open the official sites in your browser.
 
-Back up your data before installation. Restart as administrator, scan again, select one OK row, choose **Install selected**, pick a backup location and review the confirmation. The app checks the update ID and revision again and exports third-party drivers with PnPUtil before downloading and installing. Export failure stops installation. This is no guarantee of rollback. Reboots are manual. Firmware and storage filtering depends on package metadata. Filter checks and UI construction were tested. Live search, export and installation are pending hardware validation.
+Back up your data before installation. Restart as administrator, scan again, click **Update** in a device row, pick a backup location and review the confirmation. Automatic mode skips the second confirmation after download only for the chosen package. Offer details lists skipped drivers. Matching requires a unique hardware ID, matching provider and higher version parsed from the offer title. The app checks the update ID and revision again and exports third-party drivers with PnPUtil before downloading and installing. Export failure stops installation. This is no guarantee of rollback. Reboots are manual. Firmware and storage filtering depends on package metadata. Filter checks and UI construction were tested. Live search, export and installation are pending hardware validation.
 
 ## Сборка / Build
 
